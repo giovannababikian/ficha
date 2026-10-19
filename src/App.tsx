@@ -1,14 +1,22 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { WORKOUT_DAYS } from './data/workouts';
-import { DayKey, WorkoutDay } from './types/workout';
+import { WorkoutDay, WorkoutProgram, DayKey } from './types/workout';
+import { DEFAULT_PROGRAM } from './data/workouts';
 import { UserSession } from './types/auth';
 import { getActiveSession, setActiveSession, getUserStoragePrefix } from './utils/authStorage';
+import {
+  getUserPrograms,
+  saveUserPrograms,
+  getActiveProgramId,
+  setActiveProgramId,
+} from './utils/workoutStorage';
 import { AuthScreen } from './components/AuthScreen';
 import { Header } from './components/Header';
 import { NavTabs } from './components/NavTabs';
 import { ExerciseCard } from './components/ExerciseCard';
 import { RestTimerFloat } from './components/RestTimerFloat';
 import { WorkoutHistorySection, HistoryItem } from './components/WorkoutHistorySection';
+import { ProgramsManagerModal } from './components/ProgramsManagerModal';
+import { ImportWorkoutModal } from './components/ImportWorkoutModal';
 import { useRestTimer } from './hooks/useRestTimer';
 import { sounds } from './utils/audio';
 import { Check, CheckCircle2, Timer, RotateCcw } from 'lucide-react';
@@ -26,14 +34,14 @@ export default function App() {
     return currentUser ? getUserStoragePrefix(currentUser.username) : '';
   }, [currentUser]);
 
+  // Workout Programs state
+  const [programs, setPrograms] = useState<WorkoutProgram[]>([DEFAULT_PROGRAM]);
+  const [activeProgramId, setActiveProgramIdState] = useState<string>(DEFAULT_PROGRAM.id);
+
   const [activeDayKey, setActiveDayKey] = useState<DayKey>('terca');
   const [checkedMap, setCheckedMap] = useState<Record<string, boolean>>({});
   const [weightsMap, setWeightsMap] = useState<Record<string, string>>({});
-  const [completedDays, setCompletedDays] = useState<Record<DayKey, boolean>>({
-    terca: false,
-    quarta: false,
-    quinta: false,
-  });
+  const [completedDays, setCompletedDays] = useState<Record<DayKey, boolean>>({});
 
   const [isDark, setIsDark] = useState<boolean>(() => {
     try {
@@ -44,6 +52,8 @@ export default function App() {
   });
 
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [isProgramManagerOpen, setIsProgramManagerOpen] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   const [historyList, setHistoryList] = useState<HistoryItem[]>([]);
 
   const { timer, startTimer, stopTimer, pauseTimer, resumeTimer, addTime } = useRestTimer();
@@ -60,47 +70,70 @@ export default function App() {
     }
   }, [isDark]);
 
-  // Load user data when currentUser changes
+  // Load user programs and active program
   useEffect(() => {
     if (!currentUser || !userPrefix) return;
 
-    // Load active day preference or default to today's weekday
-    try {
-      const savedDay = localStorage.getItem(`${userPrefix}active_day`) as DayKey;
-      if (savedDay && ['terca', 'quarta', 'quinta'].includes(savedDay)) {
-        setActiveDayKey(savedDay);
-      } else {
-        const dayOfWeek = new Date().getDay();
-        if (dayOfWeek === 2) setActiveDayKey('terca');
-        else if (dayOfWeek === 3) setActiveDayKey('quarta');
-        else if (dayOfWeek === 4) setActiveDayKey('quinta');
-        else setActiveDayKey('terca');
-      }
-    } catch {
-      setActiveDayKey('terca');
-    }
+    const userProgs = getUserPrograms(userPrefix);
+    setPrograms(userProgs);
 
-    // Load checks and weights
+    const activeId = getActiveProgramId(userPrefix, userProgs);
+    setActiveProgramIdState(activeId);
+  }, [currentUser, userPrefix]);
+
+  // Current active program object
+  const currentProgram = useMemo(() => {
+    return programs.find(p => p.id === activeProgramId) || programs[0] || DEFAULT_PROGRAM;
+  }, [programs, activeProgramId]);
+
+  // Ensure activeDayKey belongs to currentProgram
+  useEffect(() => {
+    if (!currentProgram.days || currentProgram.days.length === 0) return;
+
+    const exists = currentProgram.days.some(d => d.id === activeDayKey);
+    if (!exists) {
+      // Try to match weekday for default program, or default to first day
+      const dayOfWeek = new Date().getDay();
+      if (currentProgram.isDefault) {
+        if (dayOfWeek === 2 && currentProgram.days.some(d => d.id === 'terca')) setActiveDayKey('terca');
+        else if (dayOfWeek === 3 && currentProgram.days.some(d => d.id === 'quarta')) setActiveDayKey('quarta');
+        else if (dayOfWeek === 4 && currentProgram.days.some(d => d.id === 'quinta')) setActiveDayKey('quinta');
+        else setActiveDayKey(currentProgram.days[0].id);
+      } else {
+        setActiveDayKey(currentProgram.days[0].id);
+      }
+    }
+  }, [currentProgram, activeDayKey]);
+
+  // Load checks, weights, and day completion statuses for currentProgram
+  useEffect(() => {
+    if (!currentUser || !userPrefix || !currentProgram) return;
+
     const newChecked: Record<string, boolean> = {};
     const newWeights: Record<string, string> = {};
     const todayStr = getTodayStr();
 
-    WORKOUT_DAYS.forEach(day => {
+    currentProgram.days.forEach(day => {
       day.exercises.forEach(ex => {
-        const isC = localStorage.getItem(`${userPrefix}${ex.id}_c`) === '1';
+        // Support both program-specific and legacy key
+        const progCheckKey = `${userPrefix}${currentProgram.id}_${ex.id}_c`;
+        const legacyCheckKey = `${userPrefix}${ex.id}_c`;
+        const isC = localStorage.getItem(progCheckKey) === '1' || localStorage.getItem(legacyCheckKey) === '1';
         if (isC) newChecked[ex.id] = true;
 
-        const w = localStorage.getItem(`${userPrefix}${ex.id}_w`);
+        const progWeightKey = `${userPrefix}${currentProgram.id}_${ex.id}_w`;
+        const legacyWeightKey = `${userPrefix}${ex.id}_w`;
+        const w = localStorage.getItem(progWeightKey) || localStorage.getItem(legacyWeightKey);
         if (w) newWeights[ex.id] = w;
       });
     });
 
-    // Load day completion statuses
-    const newCompletedDays: Record<DayKey, boolean> = {
-      terca: localStorage.getItem(`${userPrefix}done_terca_${todayStr}`) === '1',
-      quarta: localStorage.getItem(`${userPrefix}done_quarta_${todayStr}`) === '1',
-      quinta: localStorage.getItem(`${userPrefix}done_quinta_${todayStr}`) === '1',
-    };
+    const newCompletedDays: Record<DayKey, boolean> = {};
+    currentProgram.days.forEach(day => {
+      const doneKey = `${userPrefix}${currentProgram.id}_done_${day.id}_${todayStr}`;
+      const legacyDoneKey = `${userPrefix}done_${day.id}_${todayStr}`;
+      newCompletedDays[day.id] = localStorage.getItem(doneKey) === '1' || localStorage.getItem(legacyDoneKey) === '1';
+    });
 
     // Load workout history
     let savedHistory: HistoryItem[] = [];
@@ -115,13 +148,57 @@ export default function App() {
     setWeightsMap(newWeights);
     setCompletedDays(newCompletedDays);
     setHistoryList(savedHistory);
-  }, [currentUser, userPrefix]);
+  }, [currentUser, userPrefix, currentProgram]);
+
+  const handleSelectProgram = (programId: string) => {
+    if (!userPrefix) return;
+    setActiveProgramIdState(programId);
+    setActiveProgramId(userPrefix, programId);
+    sounds.playCheck();
+  };
+
+  const handleSaveNewProgram = (newProgram: WorkoutProgram) => {
+    if (!userPrefix) return;
+    const updatedPrograms = [...programs, newProgram];
+    setPrograms(updatedPrograms);
+    saveUserPrograms(userPrefix, updatedPrograms);
+
+    setActiveProgramIdState(newProgram.id);
+    setActiveProgramId(userPrefix, newProgram.id);
+    if (newProgram.days.length > 0) {
+      setActiveDayKey(newProgram.days[0].id);
+    }
+    sounds.playTimerDone();
+  };
+
+  const handleDeleteProgram = (programId: string) => {
+    if (!userPrefix || programs.length <= 1) return;
+    const filtered = programs.filter(p => p.id !== programId);
+    setPrograms(filtered);
+    saveUserPrograms(userPrefix, filtered);
+
+    if (activeProgramId === programId) {
+      const nextActiveId = filtered[0]?.id || DEFAULT_PROGRAM.id;
+      setActiveProgramIdState(nextActiveId);
+      setActiveProgramId(userPrefix, nextActiveId);
+    }
+  };
+
+  const handleAddPreset = (preset: WorkoutProgram) => {
+    if (!userPrefix) return;
+    const cloned: WorkoutProgram = {
+      ...preset,
+      id: `prog_preset_${Date.now()}`,
+      createdAt: new Date().toISOString(),
+    };
+    handleSaveNewProgram(cloned);
+  };
 
   const handleSelectDay = (day: DayKey) => {
     setActiveDayKey(day);
     if (!userPrefix) return;
     try {
-      localStorage.setItem(`${userPrefix}active_day`, day);
+      localStorage.setItem(`${userPrefix}${currentProgram.id}_active_day`, day);
     } catch {
       // ignore
     }
@@ -131,12 +208,13 @@ export default function App() {
     setCheckedMap(prev => {
       const nextState = !prev[id];
       const updated = { ...prev, [id]: nextState };
-      if (userPrefix) {
+      if (userPrefix && currentProgram) {
         try {
+          const progCheckKey = `${userPrefix}${currentProgram.id}_${id}_c`;
           if (nextState) {
-            localStorage.setItem(`${userPrefix}${id}_c`, '1');
+            localStorage.setItem(progCheckKey, '1');
           } else {
-            localStorage.removeItem(`${userPrefix}${id}_c`);
+            localStorage.removeItem(progCheckKey);
           }
         } catch {
           // ignore
@@ -144,17 +222,18 @@ export default function App() {
       }
       return updated;
     });
-  }, [userPrefix]);
+  }, [userPrefix, currentProgram]);
 
   const handleWeightChange = useCallback((id: string, value: string) => {
     setWeightsMap(prev => {
       const updated = { ...prev, [id]: value };
-      if (userPrefix) {
+      if (userPrefix && currentProgram) {
         try {
+          const progWeightKey = `${userPrefix}${currentProgram.id}_${id}_w`;
           if (value.trim()) {
-            localStorage.setItem(`${userPrefix}${id}_w`, value.trim());
+            localStorage.setItem(progWeightKey, value.trim());
           } else {
-            localStorage.removeItem(`${userPrefix}${id}_w`);
+            localStorage.removeItem(progWeightKey);
           }
         } catch {
           // ignore
@@ -162,15 +241,21 @@ export default function App() {
       }
       return updated;
     });
-  }, [userPrefix]);
+  }, [userPrefix, currentProgram]);
 
   const currentWorkout: WorkoutDay = useMemo(() => {
-    return WORKOUT_DAYS.find(d => d.id === activeDayKey) || WORKOUT_DAYS[0];
-  }, [activeDayKey]);
+    return currentProgram.days.find(d => d.id === activeDayKey) || currentProgram.days[0] || {
+      id: 'default',
+      label: 'Treino',
+      subtitle: 'Geral',
+      focus: 'Hipertrofia',
+      exercises: [],
+    };
+  }, [currentProgram, activeDayKey]);
 
   // Toggle workout done state for current day
   const handleToggleWorkoutDone = () => {
-    if (!userPrefix) return;
+    if (!userPrefix || !currentProgram) return;
     const todayStr = getTodayStr();
     const currentStatus = completedDays[activeDayKey];
     const newStatus = !currentStatus;
@@ -181,8 +266,9 @@ export default function App() {
     }));
 
     try {
+      const doneKey = `${userPrefix}${currentProgram.id}_done_${activeDayKey}_${todayStr}`;
       if (newStatus) {
-        localStorage.setItem(`${userPrefix}done_${activeDayKey}_${todayStr}`, '1');
+        localStorage.setItem(doneKey, '1');
         sounds.playTimerDone();
 
         // Add to history record
@@ -190,14 +276,14 @@ export default function App() {
         const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
         const newEntry: HistoryItem = {
           date: todayStr,
-          dayKey: activeDayKey,
+          dayKey: `${currentProgram.title} • ${currentWorkout.label}`,
           completedAt: timeStr,
         };
         const updatedHistory = [...historyList, newEntry];
         setHistoryList(updatedHistory);
         localStorage.setItem(`${userPrefix}history`, JSON.stringify(updatedHistory));
       } else {
-        localStorage.removeItem(`${userPrefix}done_${activeDayKey}_${todayStr}`);
+        localStorage.removeItem(doneKey);
         sounds.playCheck();
       }
     } catch {
@@ -207,11 +293,12 @@ export default function App() {
 
   // Reset checks
   const handleResetCurrentChecks = () => {
-    if (!userPrefix) return;
+    if (!userPrefix || !currentProgram) return;
     const nextChecked = { ...checkedMap };
     currentWorkout.exercises.forEach(ex => {
       delete nextChecked[ex.id];
       try {
+        localStorage.removeItem(`${userPrefix}${currentProgram.id}_${ex.id}_c`);
         localStorage.removeItem(`${userPrefix}${ex.id}_c`);
       } catch {
         // ignore
@@ -223,10 +310,11 @@ export default function App() {
   };
 
   const handleResetAllChecks = () => {
-    if (!userPrefix) return;
-    WORKOUT_DAYS.forEach(day => {
+    if (!userPrefix || !currentProgram) return;
+    currentProgram.days.forEach(day => {
       day.exercises.forEach(ex => {
         try {
+          localStorage.removeItem(`${userPrefix}${currentProgram.id}_${ex.id}_c`);
           localStorage.removeItem(`${userPrefix}${ex.id}_c`);
         } catch {
           // ignore
@@ -258,13 +346,9 @@ export default function App() {
 
   // Progress metrics
   const progressByDay = useMemo(() => {
-    const result: Record<DayKey, { completed: number; total: number }> = {
-      terca: { completed: 0, total: 6 },
-      quarta: { completed: 0, total: 3 },
-      quinta: { completed: 0, total: 6 },
-    };
+    const result: Record<DayKey, { completed: number; total: number }> = {};
 
-    WORKOUT_DAYS.forEach(day => {
+    currentProgram.days.forEach(day => {
       let count = 0;
       day.exercises.forEach(ex => {
         if (checkedMap[ex.id]) count++;
@@ -273,7 +357,7 @@ export default function App() {
     });
 
     return result;
-  }, [checkedMap]);
+  }, [currentProgram, checkedMap]);
 
   // If user is not logged in, render clean AuthScreen
   if (!currentUser) {
@@ -281,23 +365,26 @@ export default function App() {
   }
 
   const currentDayDone = completedDays[activeDayKey];
-  const currentProgress = progressByDay[activeDayKey];
+  const currentProgress = progressByDay[activeDayKey] || { completed: 0, total: currentWorkout.exercises.length };
 
   return (
     <div className="min-h-screen bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 flex flex-col justify-between transition-colors duration-150">
       <div className="w-full max-w-md mx-auto pt-5 pb-20 px-3 sm:px-4">
-        {/* Header with Athlete Profile */}
+        {/* Header with Athlete Profile & Program Selector */}
         <Header
           currentUser={currentUser}
+          activeProgramTitle={currentProgram.title}
+          onOpenProgramManager={() => setIsProgramManagerOpen(true)}
+          onOpenImport={() => setIsImportModalOpen(true)}
           onLogout={handleLogout}
           onResetChecks={() => setIsResetConfirmOpen(true)}
           isDark={isDark}
           onToggleTheme={() => setIsDark(prev => !prev)}
         />
 
-        {/* Navigation Tabs */}
+        {/* Dynamic Navigation Tabs for Current Sheet */}
         <NavTabs
-          days={WORKOUT_DAYS}
+          days={currentProgram.days}
           activeDay={activeDayKey}
           onSelectDay={handleSelectDay}
           completedDays={completedDays}
@@ -331,46 +418,54 @@ export default function App() {
 
           {/* Exercise Cards */}
           <div className="space-y-2">
-            {currentWorkout.exercises.map(ex => (
-              <ExerciseCard
-                key={ex.id}
-                exercise={ex}
-                isCompleted={!!checkedMap[ex.id]}
-                weight={weightsMap[ex.id] || ''}
-                onToggleCheck={handleToggleCheck}
-                onWeightChange={handleWeightChange}
-                onStartTimer={startTimer}
-              />
-            ))}
+            {currentWorkout.exercises.length === 0 ? (
+              <div className="p-8 text-center bg-white dark:bg-stone-900 border border-stone-200 dark:border-stone-800 rounded-xl">
+                <p className="text-xs text-stone-500">Nenhum exercício cadastrado para este dia.</p>
+              </div>
+            ) : (
+              currentWorkout.exercises.map(ex => (
+                <ExerciseCard
+                  key={ex.id}
+                  exercise={ex}
+                  isCompleted={!!checkedMap[ex.id]}
+                  weight={weightsMap[ex.id] || ''}
+                  onToggleCheck={handleToggleCheck}
+                  onWeightChange={handleWeightChange}
+                  onStartTimer={startTimer}
+                />
+              ))
+            )}
           </div>
 
           {/* Workout Completion Button */}
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={handleToggleWorkoutDone}
-              className={`w-full py-3.5 rounded-xl font-bold text-xs tracking-wider uppercase shadow-xs transition duration-150 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] ${
-                currentDayDone
-                  ? 'bg-stone-900 hover:bg-black dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900'
-                  : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-700/20'
-              }`}
-            >
-              {currentDayDone ? (
-                <>
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
-                  <span>Concluído Hoje (Desfazer)</span>
-                </>
-              ) : (
-                <>
-                  <Check className="w-4 h-4 stroke-[3]" />
-                  <span>
-                    Treino Concluído
-                    {currentProgress.completed > 0 && ` (${currentProgress.completed}/${currentProgress.total})`}
-                  </span>
-                </>
-              )}
-            </button>
-          </div>
+          {currentWorkout.exercises.length > 0 && (
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={handleToggleWorkoutDone}
+                className={`w-full py-3.5 rounded-xl font-bold text-xs tracking-wider uppercase shadow-xs transition duration-150 flex items-center justify-center gap-2 cursor-pointer active:scale-[0.98] ${
+                  currentDayDone
+                    ? 'bg-stone-900 hover:bg-black dark:bg-stone-100 dark:hover:bg-white text-white dark:text-stone-900'
+                    : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-700/20'
+                }`}
+              >
+                {currentDayDone ? (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 dark:text-emerald-600" />
+                    <span>Concluído Hoje (Desfazer)</span>
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-4 h-4 stroke-[3]" />
+                    <span>
+                      Treino Concluído
+                      {currentProgress.completed > 0 && ` (${currentProgress.completed}/${currentProgress.total})`}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
 
           {/* Workout History Log */}
           <WorkoutHistorySection
@@ -387,6 +482,25 @@ export default function App() {
         onResume={resumeTimer}
         onStop={stopTimer}
         onAddTime={addTime}
+      />
+
+      {/* Programs Manager Modal */}
+      <ProgramsManagerModal
+        isOpen={isProgramManagerOpen}
+        onClose={() => setIsProgramManagerOpen(false)}
+        programs={programs}
+        activeProgramId={activeProgramId}
+        onSelectProgram={handleSelectProgram}
+        onOpenImport={() => setIsImportModalOpen(true)}
+        onDeleteProgram={handleDeleteProgram}
+        onAddPreset={handleAddPreset}
+      />
+
+      {/* Import Workout PDF / Text / Manual Modal */}
+      <ImportWorkoutModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+        onSaveProgram={handleSaveNewProgram}
       />
 
       {/* Reset Confirmation Dialog */}
@@ -413,7 +527,7 @@ export default function App() {
                 onClick={handleResetAllChecks}
                 className="w-full py-2 px-3 rounded-lg text-xs font-medium bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-800 dark:text-stone-200 text-left transition cursor-pointer"
               >
-                Desmarcar todos os dias (A, Core, B)
+                Desmarcar todos os dias desta ficha
               </button>
               <button
                 type="button"

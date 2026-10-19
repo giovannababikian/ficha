@@ -1,4 +1,4 @@
-import { WorkoutDay } from '../types/workout';
+import { WorkoutDay, WorkoutProgram } from '../types/workout';
 
 export const WORKOUT_DAYS: WorkoutDay[] = [
   {
@@ -157,6 +157,79 @@ export const WORKOUT_DAYS: WorkoutDay[] = [
         restSeconds: 60,
         notes: 'Manutenção de volume complementar para quadríceps.',
         hasWeightInput: true,
+      },
+    ],
+  },
+];
+
+export const DEFAULT_PROGRAM: WorkoutProgram = {
+  id: 'ficha_padrao_a_b_core',
+  title: 'Ficha A/B + Core',
+  description: 'Treino A (Terça), Core/Corrida (Quarta) e Treino B (Quinta)',
+  isDefault: true,
+  createdAt: '2026-09-29T00:00:00.000Z',
+  days: WORKOUT_DAYS,
+};
+
+export const PRESET_PROGRAMS: WorkoutProgram[] = [
+  DEFAULT_PROGRAM,
+  {
+    id: 'preset_abcd_hipertrofia',
+    title: 'ABCD Hipertrofia',
+    description: 'Divisão em 4 dias: Peito/Tríceps, Costas/Bíceps, Pernas e Ombros',
+    createdAt: '2026-10-01T00:00:00.000Z',
+    days: [
+      {
+        id: 'dia_a',
+        label: 'Treino A',
+        subtitle: 'Peito & Tríceps',
+        focus: 'Peitoral maior e tríceps',
+        exercises: [
+          { id: 'p_a1', name: '1. Supino Reto com Barra', targetSetsReps: '4x 8–10 reps', restSeconds: 90, notes: 'Escápulas aduzidas', hasWeightInput: true },
+          { id: 'p_a2', name: '2. Supino Inclinado com Halteres', targetSetsReps: '3x 10–12 reps', restSeconds: 75, notes: 'Foco na porção clavicular', hasWeightInput: true },
+          { id: 'p_a3', name: '3. Crossover na Polia Média', targetSetsReps: '3x 12–15 reps', restSeconds: 60, notes: 'Pico de contração de 1s', hasWeightInput: true },
+          { id: 'p_a4', name: '4. Tríceps Corda na Polia', targetSetsReps: '4x 10–12 reps', restSeconds: 60, notes: 'Abrir a corda no final', hasWeightInput: true },
+          { id: 'p_a5', name: '5. Tríceps Francês Unilateral', targetSetsReps: '3x 12 reps', restSeconds: 60, notes: 'Cotovelo firme', hasWeightInput: true },
+        ],
+      },
+      {
+        id: 'dia_b',
+        label: 'Treino B',
+        subtitle: 'Costas & Bíceps',
+        focus: 'Dorsais, trapézio e bíceps',
+        exercises: [
+          { id: 'p_b1', name: '1. Puxada Frontal Aberta', targetSetsReps: '4x 8–10 reps', restSeconds: 90, notes: 'Puxar com o cotovelo apontando para baixo', hasWeightInput: true },
+          { id: 'p_b2', name: '2. Remada Curvada com Barra', targetSetsReps: '3x 8–10 reps', restSeconds: 90, notes: 'Coluna neutra e abdômen travado', hasWeightInput: true },
+          { id: 'p_b3', name: '3. Remada Baixa Triângulo', targetSetsReps: '3x 10–12 reps', restSeconds: 75, notes: 'Alongar bem as escápulas', hasWeightInput: true },
+          { id: 'p_b4', name: '4. Rosca Direta com Barra W', targetSetsReps: '3x 10–12 reps', restSeconds: 60, notes: 'Sem balanço do tronco', hasWeightInput: true },
+          { id: 'p_b5', name: '5. Rosca Martelo com Halteres', targetSetsReps: '3x 12 reps', restSeconds: 60, notes: 'Foco no braquiorradial', hasWeightInput: true },
+        ],
+      },
+      {
+        id: 'dia_c',
+        label: 'Treino C',
+        subtitle: 'Membros Inferiores',
+        focus: 'Quadríceps, posteriores e panturrilha',
+        exercises: [
+          { id: 'p_c1', name: '1. Agachamento Livre', targetSetsReps: '4x 6–8 reps', restSeconds: 120, notes: 'Profundidade máxima segura', hasWeightInput: true },
+          { id: 'p_c2', name: '2. Leg Press 45°', targetSetsReps: '4x 10–12 reps', restSeconds: 90, notes: 'Pés na largura dos ombros', hasWeightInput: true },
+          { id: 'p_c3', name: '3. Cadeira Extensora', targetSetsReps: '3x 12–15 reps', restSeconds: 60, notes: 'Drop-set na última série', hasWeightInput: true },
+          { id: 'p_c4', name: '4. Mesa Flexora', targetSetsReps: '4x 10–12 reps', restSeconds: 75, notes: 'Manter quadril colado no banco', hasWeightInput: true },
+          { id: 'p_c5', name: '5. Panturrilha em Pé', targetSetsReps: '4x 15 reps', restSeconds: 45, notes: 'Alongamento máximo embaixo', hasWeightInput: true },
+        ],
+      },
+      {
+        id: 'dia_d',
+        label: 'Treino D',
+        subtitle: 'Ombros & Abdômen',
+        focus: 'Deltóides completos e core',
+        exercises: [
+          { id: 'p_d1', name: '1. Desenvolvimento com Halteres', targetSetsReps: '4x 8–10 reps', restSeconds: 90, notes: 'Descida até a altura da orelha', hasWeightInput: true },
+          { id: 'p_d2', name: '2. Elevação Lateral na Polia', targetSetsReps: '4x 12–15 reps', restSeconds: 60, notes: 'Tensão contínua', hasWeightInput: true },
+          { id: 'p_d3', name: '3. Crucifixo Invertido na Máquina', targetSetsReps: '3x 12–15 reps', restSeconds: 60, notes: 'Foco no deltóide posterior', hasWeightInput: true },
+          { id: 'p_d4', name: '4. Encolhimento com Halteres', targetSetsReps: '3x 12–15 reps', restSeconds: 60, notes: 'Pausa de 2s no topo', hasWeightInput: true },
+          { id: 'p_d5', name: '5. Abdominal Infra na Barra', targetSetsReps: '3x 15 reps', restSeconds: 45, notes: 'Elevação controlada das pernas', hasWeightInput: false },
+        ],
       },
     ],
   },

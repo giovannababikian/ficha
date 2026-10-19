@@ -17,14 +17,27 @@ export const NavTabs: React.FC<NavTabsProps> = ({
   completedDays,
   progressByDay,
 }) => {
+  // Dynamically adapt layout depending on the number of days in the sheet
+  const getNavContainerClass = () => {
+    const base = 'bg-stone-200/70 dark:bg-stone-900/90 p-1.5 rounded-xl mb-4 text-center border border-stone-200/50 dark:border-stone-800 ';
+    if (days.length === 2) return base + 'grid grid-cols-2 gap-1.5';
+    if (days.length === 3) return base + 'grid grid-cols-3 gap-1.5';
+    if (days.length === 4) return base + 'grid grid-cols-4 gap-1';
+    // 5 or more days: smooth horizontal scrollable tabs
+    return base + 'flex gap-1.5 overflow-x-auto pb-1';
+  };
+
   return (
-    <nav className="grid grid-cols-3 gap-1.5 bg-stone-200/70 dark:bg-stone-900/90 p-1.5 rounded-xl mb-4 text-center border border-stone-200/50 dark:border-stone-800">
+    <nav className={getNavContainerClass()}>
       {days.map(day => {
         const isActive = activeDay === day.id;
         const isDone = completedDays[day.id];
         const progress = progressByDay[day.id] || { completed: 0, total: day.exercises.length };
 
-        let buttonClasses = 'relative py-2.5 px-1 rounded-lg text-xs transition-all duration-150 text-center select-none cursor-pointer ';
+        let buttonClasses = 'relative py-2 px-1 rounded-lg text-xs transition-all duration-150 text-center select-none cursor-pointer ';
+        if (days.length >= 5) {
+          buttonClasses += 'min-w-[80px] shrink-0 ';
+        }
 
         if (isDone) {
           // When workout is finished, the entire box turns sport emerald
@@ -44,7 +57,7 @@ export const NavTabs: React.FC<NavTabsProps> = ({
             className={buttonClasses}
           >
             <div className="flex items-center justify-center gap-1">
-              <span className="tracking-wide uppercase text-[11px]">{day.label}</span>
+              <span className="tracking-wide uppercase text-[11px] truncate">{day.label}</span>
               {isDone && (
                 <Check className="w-3.5 h-3.5 stroke-[3] text-white shrink-0" />
               )}
@@ -52,7 +65,7 @@ export const NavTabs: React.FC<NavTabsProps> = ({
 
             <div className="flex items-center justify-center gap-1 mt-0.5">
               <span
-                className={`block text-[10px] tracking-tight ${
+                className={`block text-[10px] tracking-tight truncate ${
                   isDone ? 'text-emerald-100 font-normal' : 'opacity-70 font-normal'
                 }`}
               >

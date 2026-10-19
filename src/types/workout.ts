@@ -1,4 +1,4 @@
-export type DayKey = 'terca' | 'quarta' | 'quinta';
+export type DayKey = string;
 
 export interface Exercise {
   id: string;
@@ -12,15 +12,24 @@ export interface Exercise {
 
 export interface WorkoutDay {
   id: DayKey;
-  label: string; // "Terça", "Quarta", "Quinta"
-  subtitle: string; // "Treino A", "Core/Corrida", "Treino B"
-  focus: string; // e.g. "Inferiores & Glúteo", "Recuperação Ativa & Cardio", "Superiores & Braços"
+  label: string; // "Terça", "Segunda", "Treino A", "Dia 1", etc.
+  subtitle: string; // "Treino A", "Peito/Tríceps", "Inferiores", etc.
+  focus: string; // e.g. "Inferiores & Glúteo", "Peitoral e Tríceps"
   warmupCard?: {
     title: string;
     restSeconds: number;
     description: string;
   };
   exercises: Exercise[];
+}
+
+export interface WorkoutProgram {
+  id: string;
+  title: string;
+  description?: string;
+  isDefault?: boolean;
+  createdAt: string;
+  days: WorkoutDay[];
 }
 
 export interface ExerciseLog {
@@ -32,6 +41,7 @@ export interface ExerciseLog {
 
 export interface WorkoutHistoryEntry {
   date: string; // YYYY-MM-DD
+  programId?: string;
   dayKey: DayKey;
   completedAt: string;
   exerciseCount: number;
