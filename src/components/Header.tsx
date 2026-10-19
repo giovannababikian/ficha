@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { RotateCcw, Moon, Sun, LogOut, User, Layers, ChevronDown, Plus } from 'lucide-react';
 import { UserSession } from '../types/auth';
 
@@ -13,7 +13,7 @@ interface HeaderProps {
   onToggleTheme: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+export const Header: React.FC<HeaderProps> = memo(({
   currentUser,
   activeProgramTitle,
   onOpenProgramManager,
@@ -23,7 +23,7 @@ export const Header: React.FC<HeaderProps> = ({
   isDark,
   onToggleTheme,
 }) => {
-  // Format current date in Portuguese: e.g. "Terça-feira, 29 de setembro"
+  // Format current date in Portuguese
   const today = new Date();
   const dayName = today.toLocaleDateString('pt-BR', { weekday: 'long' });
   const dayNumber = today.getDate();
@@ -111,4 +111,6 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
     </header>
   );
-};
+});
+
+Header.displayName = 'Header';

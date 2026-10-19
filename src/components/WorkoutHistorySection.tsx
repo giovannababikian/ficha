@@ -1,6 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Trash2, CheckCircle2 } from 'lucide-react';
-import { WORKOUT_DAYS } from '../data/workouts';
 
 export interface HistoryItem {
   date: string;
@@ -13,16 +12,11 @@ interface WorkoutHistorySectionProps {
   onClearHistory: () => void;
 }
 
-export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = ({
+export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = memo(({
   historyList,
   onClearHistory,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
-
-  const getWorkoutLabel = (key: string) => {
-    const found = WORKOUT_DAYS.find(d => d.id === key);
-    return found ? `${found.label} (${found.subtitle})` : key.toUpperCase();
-  };
 
   return (
     <section className="mt-6 pt-4 border-t border-stone-200 dark:border-stone-800">
@@ -30,7 +24,7 @@ export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = ({
         <button
           type="button"
           onClick={() => setIsOpen(prev => !prev)}
-          className="flex items-center gap-2 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 transition py-1 text-left"
+          className="flex items-center gap-2 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100 transition py-1 text-left cursor-pointer"
         >
           <Calendar className="w-3.5 h-3.5 text-stone-500" />
           <span>Registro de Treinos Realizados</span>
@@ -48,7 +42,7 @@ export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = ({
           <button
             type="button"
             onClick={onClearHistory}
-            className="text-[10px] text-stone-400 hover:text-red-500 dark:hover:text-red-400 flex items-center gap-1 transition"
+            className="text-[10px] text-stone-400 hover:text-red-500 dark:hover:text-red-400 flex items-center gap-1 transition cursor-pointer"
             title="Limpar histórico de registros"
           >
             <Trash2 className="w-3 h-3" />
@@ -61,7 +55,7 @@ export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = ({
         <div className="mt-3 space-y-1.5 animate-fadeIn">
           {historyList.length === 0 ? (
             <p className="text-[11px] text-stone-500 dark:text-stone-400 py-3 px-3 bg-stone-100/60 dark:bg-stone-900/60 rounded-xl text-center">
-              Nenhum treino concluído ainda. Ao tocar em "Treino Feito", o treino concluído será registrado aqui automaticamente.
+              Nenhum treino concluído ainda. Ao tocar em "Treino Concluído", o treino será registrado aqui automaticamente.
             </p>
           ) : (
             <div className="space-y-1 max-h-56 overflow-y-auto">
@@ -76,7 +70,7 @@ export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = ({
                     <div className="flex items-center gap-2 min-w-0">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                       <span className="font-medium text-stone-800 dark:text-stone-200 truncate">
-                        {getWorkoutLabel(item.dayKey)}
+                        {item.dayKey}
                       </span>
                     </div>
 
@@ -92,4 +86,6 @@ export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = ({
       )}
     </section>
   );
-};
+});
+
+WorkoutHistorySection.displayName = 'WorkoutHistorySection';

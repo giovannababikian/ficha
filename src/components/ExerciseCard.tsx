@@ -1,7 +1,8 @@
-import React from 'react';
-import { Timer, Check } from 'lucide-react';
+import React, { useState, useEffect, useCallback, memo } from 'react';
+import { Timer, Check, Plus, Minus } from 'lucide-react';
 import { Exercise } from '../types/workout';
 import { sounds } from '../utils/audio';
+import { timerService } from '../utils/timerService';
 
 interface ExerciseCardProps {
   exercise: Exercise;
@@ -9,36 +10,87 @@ interface ExerciseCardProps {
   weight: string;
   onToggleCheck: (id: string) => void;
   onWeightChange: (id: string, weight: string) => void;
-  onStartTimer: (seconds: number, exerciseName: string) => void;
 }
 
-export const ExerciseCard: React.FC<ExerciseCardProps> = ({
+export const ExerciseCard: React.FC<ExerciseCardProps> = memo(({
   exercise,
   isCompleted,
   weight,
   onToggleCheck,
   onWeightChange,
-  onStartTimer,
 }) => {
-  const handleCheck = () => {
+  const [localWeight, setLocalWeight] = useState(weight);
+  const debounceTimerRef = React.useRef<number | null>(null);
+
+  // Sync if external weight changes
+  useEffect(() => {
+    setLocalWeight(weight);
+  }, [weight]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCheck = useCallback(() => {
     onToggleCheck(exercise.id);
+    sounds.playCheck();
+  }, [exercise.id, onToggleCheck]);
+
+  const handleTimerClick = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    timerService.start(exercise.restSeconds, exercise.name);
+  }, [exercise.restSeconds, exercise.name]);
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    setLocalWeight(val);
+
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      onWeightChange(exercise.id, val);
+    }, 300);
+  };
+
+  const handleInputBlur = () => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    onWeightChange(exercise.id, localWeight);
+  };
+
+  const adjustWeight = (delta: number) => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    const currentNum = parseFloat(localWeight.replace(',', '.')) || 0;
+    const newNum = Math.max(0, currentNum + delta);
+    const formatted = newNum % 1 === 0 ? String(newNum) : newNum.toFixed(1).replace('.', ',');
+    setLocalWeight(formatted);
+    onWeightChange(exercise.id, formatted);
     sounds.playCheck();
   };
 
-  const handleTimerClick = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    onStartTimer(exercise.restSeconds, exercise.name);
-  };
+  const isOptional = exercise.isOptional;
 
   return (
     <div
-      className={`border rounded-xl p-3 shadow-xs transition-all duration-200 select-none ${
+      className={`border rounded-xl p-3 shadow-xs transition-all duration-150 select-none ${
         isCompleted
           ? 'opacity-40 bg-stone-100/90 dark:bg-stone-900/40 border-stone-200/60 dark:border-stone-800/50'
+          : isOptional
+          ? 'bg-stone-50/80 dark:bg-stone-900/60 border-dashed border-stone-200 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700'
           : 'bg-white dark:bg-stone-900/90 border-stone-200/90 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700'
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-2.5">
         {/* Checkbox and Info */}
         <div className="flex items-start gap-2.5 min-w-0 flex-1">
           <button
@@ -56,16 +108,26 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
           </button>
 
           <div className="min-w-0 flex-1">
-            <h3
-              onClick={handleCheck}
-              className={`text-xs font-semibold cursor-pointer transition-colors ${
-                isCompleted
-                  ? 'line-through text-stone-500 dark:text-stone-400'
-                  : 'text-stone-900 dark:text-stone-100'
-              }`}
-            >
-              {exercise.name}
-            </h3>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <h3
+                onClick={handleCheck}
+                className={`text-xs font-semibold cursor-pointer transition-colors ${
+                  isCompleted
+                    ? 'line-through text-stone-500 dark:text-stone-400'
+                    : isOptional
+                    ? 'text-stone-600 dark:text-stone-400 font-medium'
+                    : 'text-stone-900 dark:text-stone-100'
+                }`}
+              >
+                {exercise.name}
+              </h3>
+
+              {isOptional && (
+                <span className="text-[9px] font-medium tracking-tight px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-800 text-stone-500 dark:text-stone-400 shrink-0">
+                  Opcional (1h)
+                </span>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center gap-1.5 mt-1">
               <span className="text-[11px] font-bold text-stone-800 dark:text-stone-200 font-mono tracking-tight bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded">
@@ -76,11 +138,11 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
                 <button
                   type="button"
                   onClick={handleTimerClick}
-                  title={`Iniciar cronômetro de descanso (${exercise.restSeconds}s)`}
+                  title={`Iniciar descanso (${exercise.restSeconds}s)`}
                   className="inline-flex items-center gap-1 text-[10px] font-medium text-stone-600 dark:text-stone-300 bg-stone-100 dark:bg-stone-800/80 hover:bg-stone-200 dark:hover:bg-stone-700 active:scale-95 px-1.5 py-0.5 rounded border border-stone-200/50 dark:border-stone-700/50 transition cursor-pointer"
                 >
                   <Timer className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>Pausa: {exercise.restSeconds}s</span>
+                  <span>{exercise.restSeconds}s</span>
                 </button>
               )}
             </div>
@@ -93,23 +155,44 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = ({
           </div>
         </div>
 
-        {/* Load Input (kg) */}
+        {/* Load Input (kg) with gym-friendly steppers */}
         {exercise.hasWeightInput && (
-          <div className="w-16 shrink-0 text-right">
-            <div className="relative">
+          <div className="shrink-0 flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => adjustWeight(-2.5)}
+              title="-2.5 kg"
+              className="w-6 h-7 flex items-center justify-center rounded bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px] font-bold transition active:scale-90 cursor-pointer select-none"
+            >
+              <Minus className="w-2.5 h-2.5" />
+            </button>
+
+            <div className="w-14">
               <input
                 type="text"
                 inputMode="decimal"
-                value={weight}
+                value={localWeight}
                 placeholder="kg"
-                onChange={e => onWeightChange(exercise.id, e.target.value)}
-                className="w-full text-right text-xs font-mono font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md py-1 px-2 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-hidden focus:border-stone-400 dark:focus:border-stone-500 focus:bg-white dark:focus:bg-stone-900 transition"
+                onChange={handleInputChange}
+                onBlur={handleInputBlur}
+                className="w-full text-center text-xs font-mono font-medium bg-stone-50 dark:bg-stone-800 border border-stone-200 dark:border-stone-700 rounded-md py-1 px-1 text-stone-900 dark:text-stone-100 placeholder:text-stone-400 focus:outline-hidden focus:border-stone-400 dark:focus:border-stone-500 focus:bg-white dark:focus:bg-stone-900 transition"
                 aria-label={`Carga para ${exercise.name}`}
               />
             </div>
+
+            <button
+              type="button"
+              onClick={() => adjustWeight(2.5)}
+              title="+2.5 kg"
+              className="w-6 h-7 flex items-center justify-center rounded bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-600 dark:text-stone-300 text-[10px] font-bold transition active:scale-90 cursor-pointer select-none"
+            >
+              <Plus className="w-2.5 h-2.5" />
+            </button>
           </div>
         )}
       </div>
     </div>
   );
-};
+});
+
+ExerciseCard.displayName = 'ExerciseCard';

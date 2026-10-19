@@ -1,22 +1,15 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Play, Pause, X, Plus, Minus, BellRing } from 'lucide-react';
-import { TimerState } from '../hooks/useRestTimer';
+import { timerService, TimerState } from '../utils/timerService';
 
-interface RestTimerFloatProps {
-  timer: TimerState;
-  onPause: () => void;
-  onResume: () => void;
-  onStop: () => void;
-  onAddTime: (delta: number) => void;
-}
+export const RestTimerFloat: React.FC = () => {
+  const [timer, setTimer] = useState<TimerState>(() => timerService.getState());
 
-export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
-  timer,
-  onPause,
-  onResume,
-  onStop,
-  onAddTime,
-}) => {
+  useEffect(() => {
+    const unsubscribe = timerService.subscribe(setTimer);
+    return unsubscribe;
+  }, []);
+
   if (!timer.isActive && !timer.isAlarming) return null;
 
   const minutes = Math.floor(timer.remainingSeconds / 60);
@@ -30,19 +23,19 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
   const isAlarming = timer.isAlarming;
 
   return (
-    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-40">
+    <div className="fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-1.5rem)] max-w-md z-40 will-change-transform">
       <div
-        className={`rounded-2xl shadow-xl border p-3 backdrop-blur-md transition-all duration-200 ${
+        className={`rounded-2xl shadow-xl border p-3 backdrop-blur-md transition-all duration-200 transform-gpu ${
           isAlarming
             ? 'bg-emerald-600 text-white border-emerald-400 ring-2 ring-emerald-300 animate-pulse'
-            : 'bg-stone-900/95 dark:bg-stone-900/95 text-white border-stone-700/80'
+            : 'bg-stone-900/95 dark:bg-stone-900/95 text-white border-stone-700/80 shadow-2xl'
         }`}
       >
         {/* Progress bar */}
         {!isAlarming && (
           <div className="w-full bg-stone-800 h-1 rounded-full overflow-hidden mb-2">
             <div
-              className="h-full bg-emerald-400 transition-all duration-200"
+              className="h-full bg-emerald-400 transition-all duration-300 ease-out"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -66,7 +59,7 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Countdown digits */}
+            {/* Countdown digits with tabular numerals to avoid jitter */}
             <span className="text-xl font-bold font-mono tabular-nums tracking-tight">
               {isAlarming ? '00:00' : timeFormatted}
             </span>
@@ -77,7 +70,7 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
                 <>
                   <button
                     type="button"
-                    onClick={() => onAddTime(-15)}
+                    onClick={() => timerService.addTime(-15)}
                     title="-15s"
                     className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 active:scale-95 text-xs transition cursor-pointer"
                   >
@@ -87,7 +80,7 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
                   {timer.isPaused ? (
                     <button
                       type="button"
-                      onClick={onResume}
+                      onClick={() => timerService.resume()}
                       title="Continuar"
                       className="w-7 h-7 flex items-center justify-center rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white active:scale-95 transition cursor-pointer"
                     >
@@ -96,7 +89,7 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
                   ) : (
                     <button
                       type="button"
-                      onClick={onPause}
+                      onClick={() => timerService.pause()}
                       title="Pausar"
                       className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 active:scale-95 transition cursor-pointer"
                     >
@@ -106,7 +99,7 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => onAddTime(15)}
+                    onClick={() => timerService.addTime(15)}
                     title="+15s"
                     className="w-7 h-7 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 active:scale-95 text-xs transition cursor-pointer"
                   >
@@ -117,7 +110,7 @@ export const RestTimerFloat: React.FC<RestTimerFloatProps> = ({
 
               <button
                 type="button"
-                onClick={onStop}
+                onClick={() => timerService.stop()}
                 title="Fechar"
                 className={`w-7 h-7 flex items-center justify-center rounded-lg active:scale-95 transition ml-0.5 cursor-pointer ${
                   isAlarming

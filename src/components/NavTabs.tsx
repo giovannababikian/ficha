@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Check } from 'lucide-react';
 import { DayKey, WorkoutDay } from '../types/workout';
 
@@ -10,37 +10,23 @@ interface NavTabsProps {
   progressByDay: Record<DayKey, { completed: number; total: number }>;
 }
 
-export const NavTabs: React.FC<NavTabsProps> = ({
+export const NavTabs: React.FC<NavTabsProps> = memo(({
   days,
   activeDay,
   onSelectDay,
   completedDays,
   progressByDay,
 }) => {
-  // Dynamically adapt layout depending on the number of days in the sheet
-  const getNavContainerClass = () => {
-    const base = 'bg-stone-200/70 dark:bg-stone-900/90 p-1.5 rounded-xl mb-4 text-center border border-stone-200/50 dark:border-stone-800 ';
-    if (days.length === 2) return base + 'grid grid-cols-2 gap-1.5';
-    if (days.length === 3) return base + 'grid grid-cols-3 gap-1.5';
-    if (days.length === 4) return base + 'grid grid-cols-4 gap-1';
-    // 5 or more days: smooth horizontal scrollable tabs
-    return base + 'flex gap-1.5 overflow-x-auto pb-1';
-  };
-
   return (
-    <nav className={getNavContainerClass()}>
+    <nav className="grid grid-cols-6 gap-1 bg-stone-200/70 dark:bg-stone-900/90 p-1 rounded-xl mb-3 text-center border border-stone-200/50 dark:border-stone-800">
       {days.map(day => {
         const isActive = activeDay === day.id;
         const isDone = completedDays[day.id];
         const progress = progressByDay[day.id] || { completed: 0, total: day.exercises.length };
 
-        let buttonClasses = 'relative py-2 px-1 rounded-lg text-xs transition-all duration-150 text-center select-none cursor-pointer ';
-        if (days.length >= 5) {
-          buttonClasses += 'min-w-[80px] shrink-0 ';
-        }
+        let buttonClasses = 'relative py-2 px-0.5 rounded-lg text-xs transition-all duration-150 text-center select-none cursor-pointer ';
 
         if (isDone) {
-          // When workout is finished, the entire box turns sport emerald
           buttonClasses += isActive
             ? 'bg-emerald-600 text-white font-bold shadow-sm ring-2 ring-emerald-400/60'
             : 'bg-emerald-600/95 text-white font-semibold hover:bg-emerald-500 shadow-xs';
@@ -55,25 +41,31 @@ export const NavTabs: React.FC<NavTabsProps> = ({
             key={day.id}
             onClick={() => onSelectDay(day.id)}
             className={buttonClasses}
+            title={`${day.label} - ${day.subtitle} (${day.scheduleTime || ''})`}
           >
-            <div className="flex items-center justify-center gap-1">
-              <span className="tracking-wide uppercase text-[11px] truncate">{day.label}</span>
+            <div className="flex items-center justify-center gap-0.5">
+              <span className="tracking-wide uppercase text-[11px] font-bold">{day.label}</span>
               {isDone && (
-                <Check className="w-3.5 h-3.5 stroke-[3] text-white shrink-0" />
+                <Check className="w-3 h-3 stroke-[3] text-white shrink-0" />
               )}
             </div>
 
-            <div className="flex items-center justify-center gap-1 mt-0.5">
+            <div className="flex flex-col items-center justify-center mt-0.5">
               <span
-                className={`block text-[10px] tracking-tight truncate ${
-                  isDone ? 'text-emerald-100 font-normal' : 'opacity-70 font-normal'
+                className={`text-[9px] font-medium leading-none ${
+                  isDone
+                    ? 'text-emerald-100'
+                    : isActive
+                    ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                    : 'text-stone-400 dark:text-stone-500'
                 }`}
               >
-                {day.subtitle}
+                {day.scheduleTime || day.subtitle.split(' ')[0]}
               </span>
+
               {progress.total > 0 && progress.completed > 0 && (
                 <span
-                  className={`text-[9px] font-mono tabular-nums ${
+                  className={`text-[8px] font-mono tabular-nums mt-0.5 ${
                     isDone
                       ? 'text-emerald-100 font-semibold'
                       : progress.completed === progress.total
@@ -81,7 +73,7 @@ export const NavTabs: React.FC<NavTabsProps> = ({
                       : 'text-stone-400 dark:text-stone-500'
                   }`}
                 >
-                  ({progress.completed}/{progress.total})
+                  {progress.completed}/{progress.total}
                 </span>
               )}
             </div>
@@ -90,4 +82,6 @@ export const NavTabs: React.FC<NavTabsProps> = ({
       })}
     </nav>
   );
-};
+});
+
+NavTabs.displayName = 'NavTabs';
