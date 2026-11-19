@@ -8,6 +8,7 @@ interface ExerciseCardProps {
   exercise: Exercise;
   isCompleted: boolean;
   weight: string;
+  previousWeight?: string;
   onToggleCheck: (id: string) => void;
   onWeightChange: (id: string, weight: string) => void;
 }
@@ -16,6 +17,7 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = memo(({
   exercise,
   isCompleted,
   weight,
+  previousWeight,
   onToggleCheck,
   onWeightChange,
 }) => {
@@ -78,13 +80,17 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = memo(({
     sounds.playCheck();
   };
 
+  const currentNum = parseFloat(localWeight.replace(',', '.'));
+  const prevNum = previousWeight ? parseFloat(previousWeight.replace(',', '.')) : NaN;
+  const hasProgressed = !isNaN(currentNum) && !isNaN(prevNum) && currentNum > prevNum;
+
   const isOptional = exercise.isOptional;
 
   return (
     <div
       className={`border rounded-xl p-3 shadow-xs transition-all duration-150 select-none ${
         isCompleted
-          ? 'opacity-40 bg-stone-100/90 dark:bg-stone-900/40 border-stone-200/60 dark:border-stone-800/50'
+          ? 'opacity-45 bg-stone-100/90 dark:bg-stone-900/40 border-stone-200/60 dark:border-stone-800/50'
           : isOptional
           ? 'bg-stone-50/80 dark:bg-stone-900/60 border-dashed border-stone-200 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700'
           : 'bg-white dark:bg-stone-900/90 border-stone-200/90 dark:border-stone-800 hover:border-stone-300 dark:hover:border-stone-700'
@@ -124,7 +130,13 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = memo(({
 
               {isOptional && (
                 <span className="text-[9px] font-medium tracking-tight px-1.5 py-0.5 rounded bg-stone-200/70 dark:bg-stone-800 text-stone-500 dark:text-stone-400 shrink-0">
-                  Opcional (1h)
+                  Opcional (*)
+                </span>
+              )}
+
+              {hasProgressed && (
+                <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 shrink-0">
+                  +{(currentNum - prevNum).toFixed(1).replace(/\.0$/, '').replace('.', ',')}kg
                 </span>
               )}
             </div>
@@ -144,6 +156,12 @@ export const ExerciseCard: React.FC<ExerciseCardProps> = memo(({
                   <Timer className="w-2.5 h-2.5 text-emerald-600 dark:text-emerald-400" />
                   <span>{exercise.restSeconds}s</span>
                 </button>
+              )}
+
+              {previousWeight && (
+                <span className="text-[9px] font-mono text-stone-400 dark:text-stone-500">
+                  Ant: {previousWeight}kg
+                </span>
               )}
             </div>
 

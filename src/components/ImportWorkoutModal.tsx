@@ -36,6 +36,22 @@ export const ImportWorkoutModal: React.FC<ImportWorkoutModalProps> = ({
     }
   };
 
+  const normalizeDayId = (label: string, idx: number): string => {
+    const clean = label
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+    if (clean.startsWith('seg')) return 'seg';
+    if (clean.startsWith('ter')) return 'ter';
+    if (clean.startsWith('qua')) return 'qua';
+    if (clean.startsWith('qui')) return 'qui';
+    if (clean.startsWith('sex')) return 'sex';
+    if (clean.startsWith('sab')) return 'sab';
+    if (clean.startsWith('dom')) return 'dom';
+    return `day_${idx + 1}`;
+  };
+
   const handleProcessFileOrText = async () => {
     setErrorMessage('');
     setIsProcessing(true);
@@ -51,10 +67,18 @@ export const ImportWorkoutModal: React.FC<ImportWorkoutModalProps> = ({
           return;
         }
         fileBase64 = await fileToBase64(selectedFile);
-        mimeType = selectedFile.type || (selectedFile.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+        const lowerName = selectedFile.name.toLowerCase();
+        mimeType =
+          selectedFile.type ||
+          (lowerName.endsWith('.pdf')
+            ? 'application/pdf'
+            : lowerName.endsWith('.png')
+            ? 'image/png'
+            : lowerName.endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg');
       }
 
-      // Try server endpoint /api/parse-workout
       const response = await fetch('/api/parse-workout', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -65,106 +89,93 @@ export const ImportWorkoutModal: React.FC<ImportWorkoutModalProps> = ({
         }),
       });
 
+      const resJson = await response.json().catch(() => ({}));
+
       if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error || 'Falha ao processar arquivo no servidor.');
+        throw new Error(resJson.error || `Falha ao processar arquivo (HTTP ${response.status}).`);
       }
 
-      const resJson = await response.json();
       if (!resJson.success || !resJson.data) {
-        throw new Error('Formato retornado inválido.');
+        throw new Error('O servidor retornou um formato inválido.');
       }
 
       const aiData = resJson.data;
-
-      // Build structured WorkoutProgram from AI extraction
       const programId = `prog_${Date.now()}`;
+      const usedDayIds = new Set<string>();
+
       const newProgram: WorkoutProgram = {
         id: programId,
         title: aiData.programTitle || (selectedFile ? selectedFile.name.replace(/\.[^/.]+$/, '') : 'Nova Ficha'),
         description: aiData.description || 'Importada via Inteligência Artificial',
         createdAt: new Date().toISOString(),
-        days: (aiData.days || []).map((d: any, dayIdx: number) => ({
-          id: `day_${dayIdx + 1}`,
-          label: d.label || `Dia ${dayIdx + 1}`,
-          subtitle: d.subtitle || 'Treino',
-          focus: d.focus || 'Hipertrofia',
-          warmupCard: d.warmupCard,
-          exercises: (d.exercises || []).map((ex: any, exIdx: number) => ({
-            id: `ex_${dayIdx}_${exIdx}_${Date.now()}`,
-            name: ex.name || `Exercício ${exIdx + 1}`,
-            targetSetsReps: ex.targetSetsReps || '3x 10–12 reps',
-            restSeconds: Number(ex.restSeconds) || 60,
-            notes: ex.notes || '',
-            hasWeightInput: ex.hasWeightInput !== false,
-          })),
-        })),
+        guidelines: Array.isArray(aiData.guidelines) ? aiData.guidelines : undefined,
+        days: (aiData.days || []).map((d: any, dayIdx: number) => {
+          let dayId = normalizeDayId(d.label || '', dayIdx);
+          if (usedDayIds.has(dayId)) {
+            dayId = `${dayId}_${dayIdx + 1}`;
+          }
+          usedDayIds.add(dayId);
+
+          const isRestDay =
+            Boolean(d.isRestDay) ||
+            (Array.isArray(d.exercises) &&
+              d.exercises.length === 0 &&
+              (!d.cardioOptions || d.cardioOptions.length === 0));
+
+          return {
+            id: dayId,
+            label: d.label || `Dia ${dayIdx + 1}`,
+            fullDayName: d.fullDayName || undefined,
+            subtitle: d.subtitle || (isRestDay ? 'Off' : 'Treino'),
+            focus: d.focus || (isRestDay ? 'Descanso & Recuperação' : 'Hipertrofia'),
+            durationLabel: d.durationLabel || undefined,
+            scheduleTime: d.scheduleTime || undefined,
+            isRestDay,
+            warmupCard: d.warmupCard,
+            cardioOptions: Array.isArray(d.cardioOptions) && d.cardioOptions.length > 0
+              ? d.cardioOptions.map((c: any, cIdx: number) => ({
+                  id: `cardio_${dayIdx}_${cIdx}`,
+                  label: c.label || 'Cardio',
+                  volume: c.volume || '',
+                  notes: c.notes || undefined,
+                  timerSeconds: c.timerSeconds ? Number(c.timerSeconds) : undefined,
+                }))
+              : undefined,
+            exercises: (d.exercises || []).map((ex: any, exIdx: number) => {
+              const exName = ex.name || `Exercício ${exIdx + 1}`;
+              return {
+                id: `${dayId}_ex_${exIdx}_${Date.now()}`,
+                name: exName,
+                targetSetsReps: ex.targetSetsReps || '3 × 10–12',
+                restSeconds: typeof ex.restSeconds === 'number' ? ex.restSeconds : 60,
+                notes: ex.notes || '',
+                hasWeightInput: ex.hasWeightInput !== false,
+                isOptional: Boolean(ex.isOptional) || exName.includes('*'),
+              };
+            }),
+          };
+        }),
       };
 
       setDraftProgram(newProgram);
       setActiveDraftDayIndex(0);
     } catch (err: any) {
-      console.warn('AI Parsing failed, falling back to local heuristic/manual review:', err);
-      // Fallback: If text was provided or if AI failed, create a clean editable template
-      if (mode === 'text' && rawText.trim()) {
-        const fallback = parseTextHeuristically(rawText);
-        setDraftProgram(fallback);
-      } else {
-        // Create an editable blank template so user is never blocked
-        const fallbackTitle = selectedFile ? selectedFile.name.replace(/\.[^/.]+$/, '') : 'Minha Nova Ficha';
-        setDraftProgram({
-          id: `prog_${Date.now()}`,
-          title: fallbackTitle,
-          description: 'Ficha adicionada manualmente',
-          createdAt: new Date().toISOString(),
-          days: [
-            {
-              id: 'dia_a',
-              label: 'Treino A',
-              subtitle: 'Superiores',
-              focus: 'Peito, Ombro e Tríceps',
-              exercises: [
-                {
-                  id: `ex_${Date.now()}_1`,
-                  name: '1. Supino Reto',
-                  targetSetsReps: '4x 8–10 reps',
-                  restSeconds: 90,
-                  notes: 'Descida controlada',
-                  hasWeightInput: true,
-                },
-                {
-                  id: `ex_${Date.now()}_2`,
-                  name: '2. Desenvolvimento com Halteres',
-                  targetSetsReps: '3x 10–12 reps',
-                  restSeconds: 60,
-                  notes: 'Cotovelos alinhados',
-                  hasWeightInput: true,
-                },
-              ],
-            },
-            {
-              id: 'dia_b',
-              label: 'Treino B',
-              subtitle: 'Inferiores',
-              focus: 'Quadríceps e Glúteo',
-              exercises: [
-                {
-                  id: `ex_${Date.now()}_3`,
-                  name: '1. Agachamento Livre',
-                  targetSetsReps: '4x 8–10 reps',
-                  restSeconds: 120,
-                  notes: 'Profundidade máxima',
-                  hasWeightInput: true,
-                },
-              ],
-            },
-          ],
-        });
-        setErrorMessage('Dica: A IA interpretou parcialmente ou está offline. Você pode revisar e preencher os dados abaixo diretamente!');
-      }
+      console.error('AI Parsing error:', err);
+      setErrorMessage(
+        err?.message ||
+          'Não foi possível ler o arquivo no servidor. Verifique sua conexão ou cole o texto da ficha.'
+      );
     } finally {
       setIsProcessing(false);
     }
+  };
+
+  const handleFallbackTextParse = () => {
+    if (!rawText.trim()) return;
+    setErrorMessage('');
+    const parsed = parseTextHeuristically(rawText);
+    setDraftProgram(parsed);
+    setActiveDraftDayIndex(0);
   };
 
   const handleStartManual = () => {
@@ -416,9 +427,20 @@ export const ImportWorkoutModal: React.FC<ImportWorkoutModalProps> = ({
               )}
 
               {errorMessage && (
-                <div className="p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/60 rounded-xl text-xs text-amber-700 dark:text-amber-300 flex items-start gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
+                <div className="p-3 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 rounded-xl text-xs text-red-700 dark:text-red-300 space-y-2">
+                  <div className="flex items-start gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                  {mode === 'text' && rawText.trim() && (
+                    <button
+                      type="button"
+                      onClick={handleFallbackTextParse}
+                      className="text-[11px] font-bold underline text-red-800 dark:text-red-200 hover:opacity-80 cursor-pointer"
+                    >
+                      Extrair texto localmente sem IA
+                    </button>
+                  )}
                 </div>
               )}
             </>

@@ -1,15 +1,18 @@
 import React, { useState, memo } from 'react';
 import { Calendar, ChevronDown, ChevronUp, Trash2, CheckCircle2 } from 'lucide-react';
+import { WorkoutHistoryEntry } from '../types/workout';
 
-export interface HistoryItem {
-  date: string;
-  dayKey: string;
-  completedAt: string;
-}
+export type HistoryItem = WorkoutHistoryEntry;
 
 interface WorkoutHistorySectionProps {
   historyList: HistoryItem[];
   onClearHistory: () => void;
+}
+
+function formatDatePt(dateStr: string): string {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = memo(({
@@ -55,27 +58,41 @@ export const WorkoutHistorySection: React.FC<WorkoutHistorySectionProps> = memo(
         <div className="mt-3 space-y-1.5 animate-fadeIn">
           {historyList.length === 0 ? (
             <p className="text-[11px] text-stone-500 dark:text-stone-400 py-3 px-3 bg-stone-100/60 dark:bg-stone-900/60 rounded-xl text-center">
-              Nenhum treino concluído ainda. Ao tocar em "Treino Concluído", o treino será registrado aqui automaticamente.
+              Nenhum treino concluído ainda. Ao tocar em "Treino Concluído", o treino fica salvo na semana e contabilizado aqui.
             </p>
           ) : (
-            <div className="space-y-1 max-h-56 overflow-y-auto">
+            <div className="space-y-1 max-h-60 overflow-y-auto">
               {historyList
                 .slice()
                 .reverse()
                 .map((item, idx) => (
                   <div
-                    key={idx}
+                    key={item.id || `${item.date}_${item.dayKey}_${idx}`}
                     className="flex items-center justify-between text-xs py-2 px-3 bg-white dark:bg-stone-900 rounded-lg border border-stone-200/80 dark:border-stone-800"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      <span className="font-medium text-stone-800 dark:text-stone-200 truncate">
-                        {item.dayKey}
-                      </span>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-stone-800 dark:text-stone-200 truncate">
+                            {item.dayKey}
+                          </span>
+                          {item.mode === 'short' && (
+                            <span className="text-[9px] font-mono px-1 py-0.2 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 shrink-0">
+                              1h15
+                            </span>
+                          )}
+                        </div>
+                        {typeof item.completedCount === 'number' && typeof item.exerciseCount === 'number' && item.exerciseCount > 0 && (
+                          <div className="text-[9px] text-stone-400 dark:text-stone-500">
+                            {item.completedCount}/{item.exerciseCount} exercícios marcados
+                          </div>
+                        )}
+                      </div>
                     </div>
 
                     <div className="text-[10px] text-stone-400 dark:text-stone-500 font-mono shrink-0 pl-2">
-                      <span>{item.date}</span>
+                      <span>{formatDatePt(item.date)}</span>
                       {item.completedAt && <span> • {item.completedAt}</span>}
                     </div>
                   </div>

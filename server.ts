@@ -28,7 +28,7 @@ app.post('/api/parse-workout', async (req, res) => {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({
-        error: 'Chave GEMINI_API_KEY não configurada no servidor. Utilize a inserção manual ou configure a chave.',
+        error: 'Chave GEMINI_API_KEY não configurada no servidor (Settings > Secrets).',
       });
     }
 
@@ -53,22 +53,34 @@ app.post('/api/parse-workout', async (req, res) => {
     }
 
     const promptText = `
-Você é um especialista em educação física e análise de fichas de treino de musculação.
-Analise a ficha de treino (PDF, imagem ou texto) fornecida pelo usuário, que pode ter qualquer diagramação ou formato (ex.: Treino ABC, ABCD, ABCDE, Full Body, Upper/Lower, consultoria, etc.).
+Você é um especialista em educação física e leitura estruturada de fichas de treino de musculação e corrida.
+Analise a ficha de treino (PDF, imagem ou texto) fornecida pelo usuário. Ela pode ter QUALQUER diagramação:
+- Tabela semanal no topo (ex.: SEG: Fullbody A, TER: Corrida + Core, QUA: Fullbody B, QUI: Off, SEX: Fullbody C, SÁB: Corrida + Core, DOM: Off) ligada a blocos detalhados abaixo.
+- Divisões tradicionais (Treino A/B/C, ABCD, Upper/Lower, Push/Pull/Legs).
+- Itens marcados com asterisco (*) ou cor cinza indicando exercícios opcionais / versão curta.
+- Dias de descanso ("Off" ou "Descanso").
+- Blocos de corrida/cardio/core junto com musculação.
 
-Extraia a estrutura completa e organizada do treino:
-1. Nome/Título da Ficha (ex.: "Hipertrofia ABCD", "Treino Consultoria 2026", "Treino A/B/C")
-2. Para cada dia de treino:
-   - "label": Dia ou Identificador curto (ex.: "Segunda", "Terça", "Treino A", "Dia 1", "Perna", "Peito")
-   - "subtitle": Subtítulo ou grupamento muscular (ex.: "Peito e Tríceps", "Quadríceps", "Costas e Bíceps", "Superiores")
-   - "focus": Descrição breve do foco (ex.: "Foco em peitoral e tríceps")
-   - "warmupCard": Opcional, aquecimento do dia se mencionado (title, restSeconds em número, description)
-   - "exercises": Lista de exercícios contendo:
-       * "name": Nome do exercício (com numeração se aplicável, ex.: "1. Supino Reto com Barra")
-       * "targetSetsReps": Séries e repetições (ex.: "4x 8-10 reps", "3x 12 reps", "3x 45s")
-       * "restSeconds": Tempo de pausa/descanso sugerido em SEGUNDOS (número inteiro: ex.: 60, 75, 90, 120; padrão: 60 se não especificado)
-       * "notes": Dicas de postura, pegada ou cadência mencionadas na ficha
-       * "hasWeightInput": boolean (true para exercícios com sobrecarga/halter/barra/máquina, false para alongamentos/cardio/peso do corpo sem carga)
+Regras importantes de extração:
+1. Se houver um cronograma semanal (ex.: SEG a DOM) onde dois dias repetem o mesmo bloco (ex.: TER e SÁB fazem "Corrida + Core"), retorne cada dia da semana separadamente no array "days", preenchendo os exercícios correspondentes em cada dia! Para dias de descanso ("Off"), defina "isRestDay": true e "exercises": [].
+2. Para cada dia em "days":
+   - "label": Sigla ou identificador curto (ex.: "SEG", "TER", "QUA", "Treino A", "Dia 1").
+   - "fullDayName": Nome completo se aplicável (ex.: "Segunda-feira").
+   - "subtitle": Nome da sessão (ex.: "Fullbody A", "Corrida + Core", "Off", "Peito e Tríceps").
+   - "focus": Foco principal em poucas palavras.
+   - "durationLabel": Duração informada, se houver (ex.: "1h30 | 1h15 sem *").
+   - "scheduleTime": Horário se houver (ex.: "16h", "5h30").
+   - "isRestDay": true se for dia Off/Descanso, caso contrário false.
+   - "warmupCard": Opcional, se houver aquecimento específico (title, restSeconds, description).
+   - "cardioOptions": Opcional, se o dia oferecer opções de corrida/cardio (ex.: Contínuo leve Z2 30-40 min ou Intervalado 1' forte / 2' leve 6-8x).
+   - "exercises": Lista de exercícios com:
+       * "name": Nome exato do exercício (mantenha o "*" no nome se existir na ficha).
+       * "targetSetsReps": Séries e repetições/volume exatamente como na ficha (ex.: "3 × 6–8", "3 × 30–45 s", "2 × 10–12 cada").
+       * "restSeconds": Descanso sugerido em SEGUNDOS (ex.: 150 ou 120 para compostos como agachamento/terra/supino/remada, 60-75 para isoladores, 45 para core/panturrilha).
+       * "notes": Observação útil (ex.: "Composto: 2–3 min pausa", "Item * opcional", troca sugerida se houver).
+       * "hasWeightInput": true para exercícios com carga externa, false para peso corporal/prancha/corrida/alongamento.
+       * "isOptional": true se o item tiver asterisco (*) ou estiver marcado como opcional/corte para versão curta.
+3. "guidelines": Lista resumida das regras/observações gerais da ficha (ex.: como executar, restrições de ombro/lombar, progressão, nutrição/sono).
 
 ${text ? `Texto fornecido pelo usuário:\n${text}` : ''}
 `;
@@ -76,7 +88,7 @@ ${text ? `Texto fornecido pelo usuário:\n${text}` : ''}
     parts.push({ text: promptText });
 
     const response = await ai.models.generateContent({
-      model: 'gemini-3.8-flash',
+      model: 'gemini-4-hydrogen',
       contents: { parts },
       config: {
         responseMimeType: 'application/json',
@@ -89,7 +101,12 @@ ${text ? `Texto fornecido pelo usuário:\n${text}` : ''}
             },
             description: {
               type: Type.STRING,
-              description: 'Breve descrição ou objetivo do programa',
+              description: 'Subtítulo ou objetivo do programa',
+            },
+            guidelines: {
+              type: Type.ARRAY,
+              items: { type: Type.STRING },
+              description: 'Diretrizes gerais, progressão, cuidados de dor ou base nutricional',
             },
             days: {
               type: Type.ARRAY,
@@ -97,24 +114,32 @@ ${text ? `Texto fornecido pelo usuário:\n${text}` : ''}
               items: {
                 type: Type.OBJECT,
                 properties: {
-                  label: {
-                    type: Type.STRING,
-                    description: 'Rótulo do dia (ex: Segunda, Dia 1, Treino A)',
-                  },
-                  subtitle: {
-                    type: Type.STRING,
-                    description: 'Subtítulo do dia (ex: Peitoral e Tríceps)',
-                  },
-                  focus: {
-                    type: Type.STRING,
-                    description: 'Foco muscular do dia',
-                  },
+                  label: { type: Type.STRING },
+                  fullDayName: { type: Type.STRING },
+                  subtitle: { type: Type.STRING },
+                  focus: { type: Type.STRING },
+                  durationLabel: { type: Type.STRING },
+                  scheduleTime: { type: Type.STRING },
+                  isRestDay: { type: Type.BOOLEAN },
                   warmupCard: {
                     type: Type.OBJECT,
                     properties: {
                       title: { type: Type.STRING },
                       restSeconds: { type: Type.INTEGER },
                       description: { type: Type.STRING },
+                    },
+                  },
+                  cardioOptions: {
+                    type: Type.ARRAY,
+                    items: {
+                      type: Type.OBJECT,
+                      properties: {
+                        label: { type: Type.STRING },
+                        volume: { type: Type.STRING },
+                        notes: { type: Type.STRING },
+                        timerSeconds: { type: Type.INTEGER },
+                      },
+                      required: ['label', 'volume'],
                     },
                   },
                   exercises: {
@@ -127,6 +152,7 @@ ${text ? `Texto fornecido pelo usuário:\n${text}` : ''}
                         restSeconds: { type: Type.INTEGER },
                         notes: { type: Type.STRING },
                         hasWeightInput: { type: Type.BOOLEAN },
+                        isOptional: { type: Type.BOOLEAN },
                       },
                       required: ['name', 'targetSetsReps', 'restSeconds', 'hasWeightInput'],
                     },
@@ -141,12 +167,22 @@ ${text ? `Texto fornecido pelo usuário:\n${text}` : ''}
       },
     });
 
-    const parsedData = JSON.parse(response.text || '{}');
+    const rawText = (response.text || '{}').trim();
+    const cleanedJson = rawText.replace(/^```json\s*/i, '').replace(/```\s*$/, '').trim();
+    const parsedData = JSON.parse(cleanedJson);
+
+    if (!parsedData.days || !Array.isArray(parsedData.days) || parsedData.days.length === 0) {
+      return res.status(422).json({
+        error: 'Não foi possível identificar divisões de treino válidas neste arquivo.',
+      });
+    }
+
     return res.json({ success: true, data: parsedData });
   } catch (error: any) {
     console.error('Error parsing workout with Gemini:', error);
-    return res.status(500).json({
-      error: 'Não foi possível interpretar o arquivo. ' + (error?.message || ''),
+    const status = error?.status || 500;
+    return res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: 'Não foi possível interpretar o arquivo com a IA. ' + (error?.message || ''),
     });
   }
 });

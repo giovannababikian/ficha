@@ -4,21 +4,32 @@ export interface Exercise {
   id: string;
   name: string;
   targetSetsReps: string;
-  restSeconds: number; // e.g. 120, 90, 75, 60, 45, 30
+  restSeconds: number; // e.g. 150, 120, 75, 60, 45
   notes: string;
   hasWeightInput: boolean;
   warmup?: boolean;
-  isOptional?: boolean; // Cinza no PDF: opcional (corte para treinar em 1h)
+  isOptional?: boolean; // Itens com * (Versão curta 1h–1h15: pular itens com *)
   isCardio?: boolean;
+}
+
+export interface CardioOption {
+  id: string;
+  label: string;
+  volume: string;
+  notes?: string;
+  timerSeconds?: number;
 }
 
 export interface WorkoutDay {
   id: DayKey;
-  label: string; // "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"
-  fullDayName?: string; // "Segunda", "Terça", etc.
-  subtitle: string; // "Corrida + Superior A", "Inferior A", etc.
-  focus: string; // e.g. "Peitoral, Dorsal & Ombros", "Quadríceps & Glúteos"
-  scheduleTime?: string; // "16h", "5h30", "opcional"
+  label: string; // "SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"
+  fullDayName?: string; // "Segunda-feira", etc.
+  subtitle: string; // "Fullbody A", "Corrida + Core", "Off", etc.
+  focus: string;
+  scheduleTime?: string;
+  durationLabel?: string; // e.g. "1h30 | 1h15 sem *"
+  isRestDay?: boolean;
+  cardioOptions?: CardioOption[];
   cardioBlock?: {
     text: string;
     position: 'before' | 'after';
@@ -32,6 +43,12 @@ export interface WorkoutDay {
   exercises: Exercise[];
 }
 
+export interface ProgramProtocol {
+  execution: string[];
+  safety: string[];
+  base?: string[];
+}
+
 export interface WorkoutProgram {
   id: string;
   title: string;
@@ -39,6 +56,7 @@ export interface WorkoutProgram {
   isDefault?: boolean;
   createdAt: string;
   guidelines?: string[];
+  protocol?: ProgramProtocol;
   days: WorkoutDay[];
 }
 
@@ -49,11 +67,32 @@ export interface ExerciseLog {
   notes?: string;
 }
 
-export interface WorkoutHistoryEntry {
+export interface DayCompletionRecord {
   date: string; // YYYY-MM-DD
+  completedAt: string; // HH:mm
+  mode: 'full' | 'short';
+  completedCount: number;
+  totalCount: number;
+  isRestDay?: boolean;
+}
+
+export interface WeeklyTrackingState {
+  weekStart: string; // Monday YYYY-MM-DD
+  checkedItems: Record<string, boolean>;
+  selectedCardioOption: Record<string, string>; // dayId -> optionId
+  completedDays: Record<string, DayCompletionRecord>; // dayId -> record
+}
+
+export interface WorkoutHistoryEntry {
+  id?: string;
+  date: string; // YYYY-MM-DD
+  weekStart?: string; // Monday YYYY-MM-DD
   programId?: string;
+  programTitle?: string;
+  dayId?: string;
   dayKey: DayKey;
   completedAt: string;
-  exerciseCount: number;
-  completedCount: number;
+  mode?: 'full' | 'short';
+  exerciseCount?: number;
+  completedCount?: number;
 }
