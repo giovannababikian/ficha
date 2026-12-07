@@ -70,7 +70,9 @@ export function loginOrRegister(usernameInput: string, passwordInput: string): {
   }
 
   const users = getAllUsers();
-  const existing = users[cleanUsername];
+  const existing = Object.prototype.hasOwnProperty.call(users, cleanUsername)
+    ? users[cleanUsername]
+    : undefined;
   const hashed = simpleHash(rawPassword);
 
   if (existing) {
@@ -111,6 +113,52 @@ export function loginOrRegister(usernameInput: string, passwordInput: string): {
 
     return { success: true, user: session };
   }
+}
+
+export function resetLocalPassword(
+  usernameInput: string,
+  newPasswordInput: string,
+  confirmPasswordInput: string
+): { success: boolean; user?: UserSession; message?: string } {
+  const cleanUsername = usernameInput.trim().toLowerCase();
+  const rawPassword = newPasswordInput.trim();
+  const confirmPassword = confirmPasswordInput.trim();
+
+  if (!cleanUsername) {
+    return { success: false, message: 'Digite o nome de usuário da conta.' };
+  }
+  if (cleanUsername.length < 2) {
+    return { success: false, message: 'Usuário deve ter pelo menos 2 caracteres.' };
+  }
+  if (!rawPassword || rawPassword.length < 3) {
+    return { success: false, message: 'A nova senha deve ter pelo menos 3 caracteres.' };
+  }
+  if (rawPassword !== confirmPassword) {
+    return { success: false, message: 'As senhas não coincidem.' };
+  }
+
+  const users = getAllUsers();
+  const existing = Object.prototype.hasOwnProperty.call(users, cleanUsername)
+    ? users[cleanUsername]
+    : undefined;
+
+  if (!existing) {
+    return {
+      success: false,
+      message: 'Usuário não encontrado neste navegador. Verifique o nome ou entre no login para criar uma nova conta.',
+    };
+  }
+
+  existing.passwordHash = simpleHash(rawPassword);
+  existing.lastLogin = new Date().toISOString();
+  saveAllUsers(users);
+
+  const session: UserSession = {
+    username: cleanUsername,
+    displayName: existing.displayName || cleanUsername,
+  };
+  setActiveSession(session);
+  return { success: true, user: session };
 }
 
 export function getUserStoragePrefix(username: string): string {
