@@ -63,8 +63,13 @@ export const StreakDashboard: React.FC<StreakDashboardProps> = memo(({
         <div className="flex items-center gap-1.5">
           <Target className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
           <span className="text-[11px] font-mono font-bold tabular-nums text-stone-800 dark:text-stone-200">
-            {stats.weeklyCompleted}/{stats.weeklyTarget}
+            {Math.min(stats.weeklyCompleted, stats.weeklyTarget)}/{stats.weeklyTarget}
           </span>
+          {stats.extraCompleted > 0 && (
+            <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400">
+              +{stats.extraCompleted} extra
+            </span>
+          )}
           <span className="text-[10px] font-semibold text-stone-400 dark:text-stone-500">
             ({stats.weeklyPercent}%)
           </span>

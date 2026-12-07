@@ -29,6 +29,7 @@ export interface WorkoutDay {
   scheduleTime?: string;
   durationLabel?: string; // e.g. "1h30 | 1h15 sem *"
   isRestDay?: boolean;
+  isExtra?: boolean; // Treino extra opcional adicionado à mão
   cardioOptions?: CardioOption[];
   cardioBlock?: {
     text: string;
@@ -55,9 +56,11 @@ export interface WorkoutProgram {
   description?: string;
   isDefault?: boolean;
   createdAt: string;
+  weeklyTarget?: number; // e.g. 4 treinos na semana (3 day off)
   guidelines?: string[];
   protocol?: ProgramProtocol;
   days: WorkoutDay[];
+  extraSessions?: WorkoutDay[]; // Treinos extras criados à mão disponíveis no seletor
 }
 
 export interface ExerciseLog {
@@ -74,6 +77,8 @@ export interface DayCompletionRecord {
   completedCount: number;
   totalCount: number;
   isRestDay?: boolean;
+  assignedSessionId?: string;
+  assignedSessionLabel?: string;
 }
 
 export interface WeeklyTrackingState {
@@ -81,6 +86,7 @@ export interface WeeklyTrackingState {
   checkedItems: Record<string, boolean>;
   selectedCardioOption: Record<string, string>; // dayId -> optionId
   completedDays: Record<string, DayCompletionRecord>; // dayId -> record
+  dayAssignments?: Record<string, string>; // weekdayId -> sourceDayId | 'off'
 }
 
 export interface WorkoutHistoryEntry {

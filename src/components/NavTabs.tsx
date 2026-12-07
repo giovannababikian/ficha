@@ -9,10 +9,12 @@ interface NavTabsProps {
   onSelectDay: (day: DayKey) => void;
   completedDays: Record<DayKey, boolean>;
   progressByDay: Record<DayKey, { completed: number; total: number }>;
+  customizedDays?: Record<DayKey, boolean>;
 }
 
 function getShortTag(day: WorkoutDay): string {
   if (day.isRestDay) return 'OFF';
+  if (day.isExtra) return 'EXTRA';
   const sub = day.subtitle.toLowerCase();
   if (sub.includes('fullbody a')) return 'FB A';
   if (sub.includes('fullbody b')) return 'FB B';
@@ -29,6 +31,7 @@ export const NavTabs: React.FC<NavTabsProps> = memo(({
   onSelectDay,
   completedDays,
   progressByDay,
+  customizedDays,
 }) => {
   const gridColsClass =
     days.length === 7
@@ -51,6 +54,7 @@ export const NavTabs: React.FC<NavTabsProps> = memo(({
         const isActive = activeDay === day.id;
         const isDone = completedDays[day.id];
         const isToday = todayDayId === day.id;
+        const isCustom = Boolean(customizedDays?.[day.id]);
         const progress = progressByDay[day.id] || { completed: 0, total: day.exercises.length };
         const shortTag = getShortTag(day);
 
@@ -78,7 +82,7 @@ export const NavTabs: React.FC<NavTabsProps> = memo(({
             type="button"
             onClick={() => onSelectDay(day.id)}
             className={buttonClasses}
-            title={`${day.label} - ${day.subtitle}`}
+            title={`${day.label} - ${day.subtitle}${isCustom ? ' (Ajustado)' : ''}`}
           >
             {/* Subtle today dot indicator */}
             {isToday && (
@@ -87,6 +91,16 @@ export const NavTabs: React.FC<NavTabsProps> = memo(({
                   isDone ? 'bg-white' : 'bg-emerald-500'
                 }`}
                 title="Hoje"
+              />
+            )}
+
+            {/* Subtle customized swap dot on left */}
+            {isCustom && !isToday && (
+              <span
+                className={`absolute top-1 left-1 w-1 h-1 rounded-full ${
+                  isDone ? 'bg-emerald-200' : 'bg-amber-500'
+                }`}
+                title="Treino ajustado"
               />
             )}
 

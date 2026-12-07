@@ -317,11 +317,10 @@ export const WORKOUT_DAYS: WorkoutDay[] = [
     id: 'sab',
     label: 'SÁB',
     fullDayName: 'Sábado',
-    subtitle: 'Corrida + Core',
-    focus: 'Esteira + Core (10–15 min)',
-    durationLabel: 'Esteira • Core 10–15 min',
-    cardioOptions: CORRIDA_OPTIONS,
-    exercises: createCorridaCoreExercises('sab'),
+    subtitle: 'Off',
+    focus: 'Descanso & Recuperação (ou Treino Extra)',
+    isRestDay: true,
+    exercises: [],
   },
   {
     id: 'dom',
@@ -337,9 +336,11 @@ export const WORKOUT_DAYS: WorkoutDay[] = [
 export const DEFAULT_PROGRAM: WorkoutProgram = {
   id: 'rotina_treino_fullbody_v6',
   title: 'Rotina de Treino',
-  description: 'Fullbody 3x + Corrida/Core 2x | Ajustado para dor no ombro',
+  description: '4 treinos + 3 day off (Fullbody 3x + Corrida/Core 1x)',
   isDefault: true,
   createdAt: '2026-11-19T00:00:00.000Z',
+  weeklyTarget: 4,
+  extraSessions: [],
   guidelines: [
     '1h30 com aquecimento: 8–10 min de aeróbico leve + 2 séries progressivas.',
     'Versão curta (1h–1h15): pular os itens com *.',
